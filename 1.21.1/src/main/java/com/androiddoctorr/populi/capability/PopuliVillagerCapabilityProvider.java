@@ -20,7 +20,7 @@ public final class PopuliVillagerCapabilityProvider implements ICapabilitySerial
     private final LazyOptional<IPopuliVillagerData> optional = LazyOptional.of(() -> data);
 
     @Override
-    public CompoundTag serializeNBT(HolderLookup.Provider registries) {
+    public CompoundTag serializeNBT(HolderLookup.Provider provider) {
         CompoundTag tag = new CompoundTag();
         if (data.getSettlementId() != null) {
             tag.putUUID(TAG_SETTLEMENT_ID, data.getSettlementId());
@@ -29,7 +29,7 @@ public final class PopuliVillagerCapabilityProvider implements ICapabilitySerial
     }
 
     @Override
-    public void deserializeNBT(HolderLookup.Provider registries, CompoundTag tag) {
+    public void deserializeNBT(HolderLookup.Provider provider, CompoundTag tag) {
         if (tag.contains(TAG_SETTLEMENT_ID)) {
             data.setSettlementId(tag.getUUID(TAG_SETTLEMENT_ID));
         } else {

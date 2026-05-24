@@ -9,7 +9,7 @@ Mods Populi probes for coexistence (**see `KnownForeignModIds` in Java**). Confi
 | Coexistence probe | Canonical `KnownForeignModIds` constant | Notes |
 |-------------------|----------------------------------------|--------|
 | Minecraft Comes Alive Reborn | `mca` | Confirm on your MCA Reborn file for this MC line. |
-| MineColonies | `minecolonies` | Usually stable. |
+| MineColonies | `minecolonies` | Claim-border deferral (Phase B discovery) uses reflective **`IColony#isCoordInColony`** — no Populi compile dep; adjust if MineColonies reshapes its API. |
 | Easy Villagers | `easy_villagers` | Verify. |
 | Guard Villagers | `guardvillagers` | Verify. |
 | VillagersPlus | `villagersplus` | Loader-specific jars may differ. |

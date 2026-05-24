@@ -140,6 +140,7 @@ Phased milestones, dependency order, coexistence posture, and public “lite/bet
 | `phases/` | Per-phase todos, data placement, decisions (see `phases/README.md`) |
 | `competitive-landscape.md` | Comparable mods, overlap, licenses, niche checklist |
 | `testing-coexistence.md` | Debug flags, `/populi coexistence`, contrast-mod suggestions |
+| `settlement-events.md` | Forge GAME bus addon listeners (**`SettlementSnapshotsRefreshed`**, **`SettlementPopulationChanged`**) |
 | `suggestions.md` | Engineering + differentiated + fun backlog around the core |
 | `architecture.md` | Class diagrams / packet layout / data schemas |
 | `compatibility.md` | Coexistence mod ids, server config overrides, manual test matrix stub |

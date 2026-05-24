@@ -31,7 +31,7 @@ Vanilla breeding does **not** resize a geometric “population cap”: it succee
 |------|--------------------|-------|
 | **Who is one settlement?** clustering / SavedData | **B** (`SettlementRecord`, merge/split, configurable scan radius — QA mentions **>**32 blocks split test as *heuristic*, not Mojang gospel) | Tune `clusteringRadius`/merge policy; document vs vanilla POIs. |
 | **Population / beds / workstations counts** | **B** roadmap + `SettlementRecord` schema stubs | Feed **growth** and **housing gap** proxies. |
-| **Era / tech tier (“how advanced”)** | **B** § settlement era | Unlocks blueprint/profession *libraries*, not footprint alone. |
+| **Era / tech tier (“how advanced”)** | **B** § settlement era (**`SettlementEraHeuristic`**) | Unlocks blueprint/profession *libraries*, not footprint alone — **today** surfaced in logs / bookkeeping / **`settlementDiscoveryLogSettlementRows`**. |
 | **Needs-driven construction** | **D** sensors + **autonomous-building** backlog + **G** | Site search “within settlement radius” is **policy we choose** (`PopuliSettlement`/config), not vanilla’s raid cube. |
 | **Datapack professions / unlock conditions** | **F** | Extensible for **tier + demand** thresholds. |
 | **Knowledge tiers / gated abilities** | **E** (“understanding”; knowledge registry) | Natural home for **“split barber-surgeon lineage”** as unlock trees. |
@@ -73,8 +73,8 @@ Illustrative pattern (design only):
 
 ### Phase B (append to concrete todos — design agreed)
 
-- [ ] Define **`settlementEnvelope`** recompute cadence + padding constants (defaults + datapack overrides).
-- [ ] Optional **`districtPartitions`** field on `SettlementRecord` (stub list UUID or enum slot).
+- [x] Define **`settlementEnvelope`** v0 — villager-feet hull ± padding; **v1** — union hull of surveyed bed/workstation POI block positions (**same slab pass as POI-lite counts**) + datapack-era weights still backlog.
+- [x] Stub **`districtPartitionIds`** on `SettlementRecord` — persisted **`DistN`** UUID list (empty until planner writes nodes).
 - [ ] Doc link: **`settlement-footprint-and-roles.md`** (this file) from QA script when tuning split distances.
 
 ### Phase E
@@ -95,3 +95,4 @@ Illustrative pattern (design only):
 ## Changelog
 
 - **2026-05-19** — Initial write: Java vs Bedrock clarification, phased alignment, districts + role hierarchy pointers.
+- **2026-05-19** — Phase B **`settlementEnvelope`** v1: when POI survey runs, persisted envelope **unions** villager hull with extents of counted HOME/workstation **`PoiRecord`** positions (Chebyshev survey radius — same pass as **`bedCount` / `workstationCount`**).

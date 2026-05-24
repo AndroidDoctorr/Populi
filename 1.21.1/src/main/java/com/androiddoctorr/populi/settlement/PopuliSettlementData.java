@@ -47,7 +47,7 @@ public class PopuliSettlementData extends SavedData {
         ListTag list = root.getList(TAG_SETTLEMENT_LIST, Tag.TAG_COMPOUND);
         for (int i = 0; i < list.size(); i++) {
             CompoundTag entry = list.getCompound(i);
-            SettlementRecord rec = SettlementRecord.read(entry, registries);
+            SettlementRecord rec = SettlementRecord.read(entry);
             data.settlementById().put(rec.id(), rec);
         }
         return data;
@@ -74,5 +74,12 @@ public class PopuliSettlementData extends SavedData {
 
     public int settlementCount() {
         return settlementsById.size();
+    }
+
+    /** Replaces the entire in-memory settlement table (Phase B clustering). */
+    public void replaceAll(Map<UUID, SettlementRecord> next) {
+        settlementsById.clear();
+        settlementsById.putAll(next);
+        setDirty();
     }
 }

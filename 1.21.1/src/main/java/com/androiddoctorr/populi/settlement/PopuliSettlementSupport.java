@@ -26,11 +26,16 @@ public final class PopuliSettlementSupport {
         return PopuliServerConfig.masterEnabled && PopuliServerConfig.settlementBookkeeping;
     }
 
+    /**
+     * Returns live overworld SavedData container for settlement rows, registering an empty row set on first touch.
+     * Call only while {@link #bookkeepingActive()} is true unless you deliberately want dormant registration (tests).
+     */
     public static PopuliSettlementData getOrCreate(MinecraftServer server) {
         DimensionDataStorage storage = server.overworld().getDataStorage();
         return storage.computeIfAbsent(PopuliSettlementData.FACTORY, DATA_NAME);
     }
 
+    /** Like {@link #getOrCreate} but honours subsystem flags for read-only callers. */
     @Nullable
     public static PopuliSettlementData getIfReady(MinecraftServer server) {
         if (!PopuliServerConfig.masterEnabled || !PopuliServerConfig.settlementBookkeeping) {
@@ -39,6 +44,9 @@ public final class PopuliSettlementSupport {
         return getOrCreate(server);
     }
 
+    /**
+     * Loads/creates persisted settlement table when master + bookkeeping are enabled — log once for smoke tests.
+     */
     public static void bootstrap(MinecraftServer server) {
         if (!bookkeepingActive()) {
             return;

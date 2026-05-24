@@ -3,6 +3,8 @@ package com.androiddoctorr.populi;
 import com.androiddoctorr.populi.compat.ModEnvironmentSnapshot;
 import com.androiddoctorr.populi.settlement.PopuliSettlementData;
 import com.androiddoctorr.populi.settlement.PopuliSettlementSupport;
+import com.androiddoctorr.populi.settlement.SettlementEra;
+import com.androiddoctorr.populi.settlement.SettlementRecord;
 import net.minecraft.commands.Commands;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.MinecraftServer;
@@ -11,11 +13,13 @@ import net.minecraftforge.eventbus.api.SubscribeEvent;
 import net.minecraftforge.fml.common.Mod;
 
 /**
- * 1.19.x {@link net.minecraft.commands.CommandSourceStack#sendSuccess} takes a {@link Component}, not a supplier — use {@code Component.literal}.
+ * Operator-only diagnostics until a proper debug UI exists.
+ * <p>This MDK uses direct {@link net.minecraft.network.chat.Component#literal} with non-supplier {@code sendSuccess}.
  */
 @Mod.EventBusSubscriber(modid = Populi.MODID, bus = Mod.EventBusSubscriber.Bus.FORGE)
 public final class PopuliCommands {
 
+    /** Vanilla-style permission parity with {@code /give}, {@code /tp}, etc. */
     private static final int GAMEMASTER_PERM = 2;
 
     private PopuliCommands() {
@@ -62,6 +66,27 @@ public final class PopuliCommands {
         sb.append(System.lineSeparator()).append("  masterEnabled: ").append(PopuliServerConfig.masterEnabled);
         sb.append(System.lineSeparator()).append("  settlementBookkeeping: ").append(PopuliServerConfig.settlementBookkeeping);
         sb.append(System.lineSeparator()).append("  settlementCadenceHeartbeatTicks: ").append(PopuliServerConfig.settlementCadenceHeartbeatTicks);
+        sb.append(System.lineSeparator()).append("  settlementDiscoveryIntervalTicks: ").append(PopuliServerConfig.settlementDiscoveryIntervalTicks);
+        sb.append(System.lineSeparator()).append("  clusterRadiusBlocks: ").append(PopuliServerConfig.settlementClusterHorizontalRadiusBlocks);
+        sb.append(System.lineSeparator()).append("  clusteringMaxVillagersCap: ").append(PopuliServerConfig.settlementClusteringMaxVillagers);
+        sb.append(System.lineSeparator()).append("  settlementDiscoverySkipWhenMinecoloniesPresent: ")
+                .append(PopuliServerConfig.settlementDiscoverySkipWhenMinecoloniesPresent);
+        sb.append(System.lineSeparator()).append("  settlementPoiSurveyEnabled: ").append(PopuliServerConfig.settlementPoiSurveyEnabled);
+        sb.append(System.lineSeparator()).append("  settlementPoiSurveyHorizontalBlockRadius: ")
+                .append(PopuliServerConfig.settlementPoiSurveyHorizontalBlockRadius);
+        sb.append(System.lineSeparator()).append("  settlementPoiSurveyMaxPoiTouchesPerDiscovery: ")
+                .append(PopuliServerConfig.settlementPoiSurveyMaxPoiTouchesPerDiscovery);
+        sb.append(System.lineSeparator()).append("  settlementEnvelopePaddingHorizontalBlocks: ")
+                .append(PopuliServerConfig.settlementEnvelopePaddingHorizontalBlocks);
+        sb.append(System.lineSeparator()).append("  settlementEnvelopePaddingVerticalBlocks: ")
+                .append(PopuliServerConfig.settlementEnvelopePaddingVerticalBlocks);
+        sb.append(System.lineSeparator())
+                .append("  settlementDiscoveryLogSettlementRows: ")
+                .append(PopuliServerConfig.settlementDiscoveryLogSettlementRows);
+        sb.append(System.lineSeparator()).append("  settlementDiscoveryExclusionZones (parsed rects): ")
+                .append(PopuliServerConfig.settlementDiscoveryExclusionZonesParsed.size());
+        sb.append(System.lineSeparator()).append("  settlementPoiSurveyExtraWorkstationPois (ids): ")
+                .append(PopuliServerConfig.settlementPoiSurveyExtraWorkstationPoisParsed.size());
         ModEnvironmentSnapshot masked = ModEnvironmentSnapshot.maskedForServer();
         sb.append(System.lineSeparator()).append("  coexistence (masked compact): ").append(masked.toCompactLine());
 
@@ -69,10 +94,55 @@ public final class PopuliCommands {
             sb.append(System.lineSeparator()).append("  settlement rows: (SavedData inactive until master + bookkeeping are true)");
         } else {
             PopuliSettlementData data = PopuliSettlementSupport.getOrCreate(server);
-            sb.append(System.lineSeparator()).append("  settlement rows: ").append(data.settlementCount());
+            int rows = data.settlementCount();
+            int withEnvelope = 0;
+            int surveyMergedPois = 0;
+            for (SettlementRecord rec : data.settlementsView()) {
+                if (rec.hasEnvelope()) {
+                    withEnvelope++;
+                }
+                if (rec.envelopeIncludesSurveyedPois()) {
+                    surveyMergedPois++;
+                }
+            }
+            sb.append(System.lineSeparator()).append("  settlement rows: ").append(rows);
+            sb.append(System.lineSeparator()).append("  envelopes persisted (rows w/ hull): ").append(withEnvelope);
+            sb.append(System.lineSeparator())
+                    .append("  envelopes w/ POI survey merge flag (EnvSrvPoi): ")
+                    .append(surveyMergedPois)
+                    .append(" (>=1 HOME/job POI counted in survey footprint last pass)");
+            appendSettlementEraDistrictSummary(sb, data);
             sb.append(System.lineSeparator()).append("  SavedData id: ").append(PopuliSettlementSupport.DATA_NAME);
         }
         sb.append(System.lineSeparator()).append("Tip: enable subsystems in world/serverconfig/populi-server.toml then rejoin / restart.");
         return sb.toString();
+    }
+
+    private static void appendSettlementEraDistrictSummary(StringBuilder sb, PopuliSettlementData data) {
+        int[] eraTally = new int[SettlementEra.values().length];
+        int districtSlots = 0;
+        for (SettlementRecord rec : data.settlementsView()) {
+            eraTally[rec.era().ordinal()]++;
+            districtSlots += rec.districtPartitionIds().size();
+        }
+        sb.append(System.lineSeparator()).append("  settlementEra heuristic (non-empty): ");
+        boolean anyEra = false;
+        for (SettlementEra era : SettlementEra.values()) {
+            int c = eraTally[era.ordinal()];
+            if (c <= 0) {
+                continue;
+            }
+            if (anyEra) {
+                sb.append(", ");
+            }
+            anyEra = true;
+            sb.append(era.name()).append('=').append(c);
+        }
+        if (!anyEra) {
+            sb.append("(none)");
+        }
+        sb.append(System.lineSeparator())
+                .append("  districtPartitionIds persisted (total slots across rows): ")
+                .append(districtSlots);
     }
 }

@@ -5,7 +5,7 @@ Per-phase breakdowns for turning [roadmap.md](../roadmap.md) into **concrete tod
 | Phase | Topic | Detail level |
 |-------|--------|----------------|
 | [A — Skeleton](./phase-a.md) | Config, detection, capability shim, coexistence probing | Implemented — finish **manual smoke + `compat` jar ids + 1.21 env** |
-| [B — Settlement bookkeeping](./phase-b.md) | Village aggregates, stats, events | **Deep** — `SavedData` scaffold landed; clustering next |
+| [B — Settlement bookkeeping](./phase-b.md) | Village aggregates, stats, events | **Deep** — `SavedData` + clustering + **`SettlementSnapshotsRefreshed`**, **`SettlementPopulationChanged`**, MineColonies **colony-border** clustering deferral, capped POI bed/work probes |
 | [C — Personality](./phase-c.md) | Traits, stimuli, moods | Outline + early decisions |
 | [D — Awareness](./phase-d.md) | Sensors, budgets, blackboard | Outline |
 | [E — Planner](./phase-e.md) | Rules, abilities, knowledge tiers | Outline |

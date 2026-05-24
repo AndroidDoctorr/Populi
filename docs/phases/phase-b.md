@@ -14,10 +14,20 @@
 | `SavedData` + overworld registration (`populi_settlements_v0`) when **master** + **`subsystems.settlementBookkeeping`** | **Done** |
 | Persisted **`SettlementRecord`** map (NBT `Fmt` + `Settlements` list) + **`DATA_FORMAT_VERSION`** | **Done** |
 | Villager capability **`SettlementId`** UUID round-trip (NBT `SettlementId`) | **Done** |
-| **`/populi bookkeeping`** command (ops, perm **2**) + optional **`settlementCadenceHeartbeatTicks`** INFO heartbeat | **Done** |
-| Discovery / clustering / Forge settlement events | **Next** |
+| **`/populi bookkeeping`** command (ops, perm **2**) + discovery knobs in report + optional **`settlementCadenceHeartbeatTicks`** heartbeat | **Done** — report also prints **envelope** row counts (**hull persisted** vs **`EnvSrvPoi`**), **heuristic `settlementEra` histogram**, **district partition id slot totals** (`districtPartitionIds`, currently zero until planners populate **`DistN`**). |
+| Overworld discovery (union-find → **`SettlementRecord`** + **`replaceAll`**) + **`SettlementSnapshotsRefreshedEvent`** | **Done** v0 — each scanned villager’s capability **`SettlementId`** is synced (cleared when no mapping applies). |
+| Population delta event **`SettlementPopulationChangedEvent`** (before snapshot event when non-empty) | **Done** |
+| MineColonies coexistence (**`settlementDiscoverySkipWhenMinecoloniesPresent`**, honours **`compatOverrides`**) | **Done** v1 — villagers **inside colony borders** defer (reflect `IColony#isCoordInColony`; **no classpath dep**); vanilla clusters **outside** claims still populate SavedData/events. |
+| **POI-lite** **`bedCount` / workstation counts** (**`settlementPoiSurvey*`** knobs, pooled POI-touch budget each pass; **1.18.2** uses **`ForgeRegistries.POI_TYPES`**) | **Done** v0 (vanilla job POI IDs only — modded workstations may under-count). |
+| **`settlementDiscoveryExclusionZones`** (XZ rects) + **`settlementPoiSurveyExtraWorkstationPois`** (registry ids) + **`SettlementHorizontalClusterPlanner`** unit tests (**`1.20.1`**) | **Done** |
+| **`settlementEnvelope`** axis-aligned hull from clustered villagers + **`settlementEnvelopePadding*`** (persisted **`SettlementEnvelope`** on **`SettlementRecord`**) | **Done** v1 — padded villager-feet hull **∪** axis-aligned hull of **counted** HOME / vanilla (and extra-id) workstation POI **block positions** inside the POI survey Chebyshev footprint when **`settlementPoiSurveyEnabled`** runs with budget (**else** villager-only). |
+| **`settlementEra`** heuristic demographic ladder (**`SettlementEra`**, NBT **`Era`**) recomputed each discovery via **`SettlementEraHeuristic`** (datapack ladder later — see § *Settlement era* below). | **Done** v0 Java-only. |
+| **`districtPartitionIds`** persisted subgraph stub (**`DistN`** UUID list — discovery clones prior ids; planners fill later). | **Done** v0 (always empty rows today). |
+| **`settlementDiscoveryLogSettlementRows`** — optional **INFO** **`[Populi] settlement snapshot`** per row each discovery (**`latest.log`** friendly for pack QA). | **Done**. |
 
-_Set default `settlementBookkeeping` is **false** — turn **`subsystems.settlementBookkeeping=true`** in **`world/serverconfig/populi-server.toml`** (restart). Confirm **`Settlement SavedData ready … settlements=0`** and run **`/populi bookkeeping`**. Set **`settlementCadenceHeartbeatTicks`** (e.g. `600`) briefly to see periodic heartbeat logs._
+**Discovery config** (server `populi-server.toml`): **`settlementDiscoveryIntervalTicks`**, clustering **radius**, **overload cap**, **`settlementDiscoveryExclusionZones`**, coexistence **`settlementDiscoverySkipWhenMinecoloniesPresent`**, **`settlementEnvelopePaddingHorizontalBlocks`** / **`settlementEnvelopePaddingVerticalBlocks`**; **`settlementDiscoveryLogSettlementRows`**; POI survey **`settlementPoiSurveyEnabled`**, **`settlementPoiSurveyHorizontalBlockRadius`**, **`settlementPoiSurveyMaxPoiTouchesPerDiscovery`**, **`settlementPoiSurveyExtraWorkstationPois`**.
+
+_Set default `settlementBookkeeping` is **false** — turn **`subsystems.settlementBookkeeping=true`** in **`world/serverconfig/populi-server.toml`** (restart). Confirm **`Settlement SavedData ready … settlements=0`** and run **`/populi bookkeeping`** (shows discovery knobs). Periodic clustering runs every **`settlementDiscoveryIntervalTicks`** overworld ticks when **> 0**. Set **`settlementCadenceHeartbeatTicks`** (e.g. `600`) briefly if you want extra INFO heartbeat lines._
 
 ---
 
@@ -27,11 +37,12 @@ Populi will need a **datapack-driven notion of how advanced** a settlement is so
 
 ### Design goals
 
+- **Landing now:** `SettlementRecord.era()` + **`SettlementEraHeuristic`** give a deterministic Populi-only ladder (population / beds / workstations) so **`latest.log`** and **`/populi bookkeeping`** show movement ahead of datapack definitions.
 - Store an **`era` / `techTier` field** on each `SettlementRecord`, recomputed on a throttled schedule.
 - Keep definitions in **`data/populi/`** datapacks where possible so packs (**including Materia**) can extend eras with tags/recipes/advancements.
 - Start from **cheap, noisy heuristics** — polish weights after playtesting.
 
-### Heuristic brainstorm (not implemented)
+### Heuristic brainstorm *(aspirational — awareness / datapack era work; basic scoring today is `SettlementEraHeuristic`)*
 
 | Signal family | Examples | Notes |
 |---------------|----------|-------|
@@ -98,6 +109,8 @@ Freeze minimal columns now; extras later.
 | `populationEstimate` int | Beds / villagers heuristic | required |
 | `workstationKinds` multiset / counts | Professions groundwork | lite |
 | `bedCount` | Housing gap proxies later | lite |
+| `settlementEra` enum (`Era` NBT) | Debug + future art gating scaffold | **Phase B v0** heuristic only |
+| `districtPartitionIds` list (`DistN` nodes) | Planner batching hooks | **stub** (persisted empty lists) |
 | `lastRaidGameTime` long | morale/stimuli later | stub ok |
 | `tier` enum/int | Materia-aligned era knob | stub constant `UNKNOWN` |
 
@@ -117,15 +130,18 @@ Pick **Hybrid** tentative for design; implement incremental: start **B-lite** sc
 
 ---
 
-## Event surface (proposal)
+## Event surface
 
-Forge events fired on logical server thread after commit to SavedData mutation batch:
+Forge events on **`MinecraftForge.EVENT_BUS` (GAME)**, logical server thread, **after** `SavedData.replaceAll`:
 
 | Event | Payload highlights | When |
 |-------|---------------------|------|
-| `SettlementSnapshotUpdatedEvent` | `SettlementRecord` before/after shallow diff optional | Periodic refresh |
-| `SettlementPopulationChangedEvent` | delta | crossings threshold only (reduce spam) |
-| `SettlementRaidContextEvent` | maybe illager wave flags | raid start/end hooks |
+| **`SettlementSnapshotsRefreshedEvent`** | Immutable **`Map<UUID, SettlementRecord>`** (current aggregates) | Every successful discovery cycle |
+| **`SettlementPopulationChangedEvent`** | Immutable list of **`Shift(settlementId, populationBefore, populationAfter)`** | Only if some **`populationEstimate`** changed vs pre-pass snapshot (**`after == 0`** means row dropped) |
+
+_(See also **`docs/settlement-events.md`** for addon listener sketch.)_
+
+**Future / backlog:** raid context, tier / era deltas, gated “spam-reduced” threshold options.
 
 Consumers (later phases): personality stimuli (C/D), professions (F), builder quotas (G).
 
@@ -167,7 +183,7 @@ Expose config: `ambientModeForeignColonyChunks=true` reduces Populi bookkeeping 
 2. Implement **`PopuliSettlementData` SavedData** registration on `LevelEvent.Load`/`ServerStarting` per dimension policy (probably overworld-only initially — **decision**).
 3. Implement clustering prototype on **creative flat test**: spawn villagers + beds artificially; validate stable ids across reload.
 4. Wire **heartbeat scan** respecting budgets + `SafeExecutors` from Phase A.
-5. Fire **minimal event** (`SettlementPopulationChangedEvent`) when delta ≥ 1.
+5. ✅ Fire **`SettlementPopulationChangedEvent`** when any **`populationEstimate`** changes vs pre-pass **`SavedData`** (v0 — no separate threshold knob yet).
 6. Persist **attachments** assigning `settlementId` to villagers touched (lazy attach on scan).
 7. Logging: structured debug lines include settlement id truncated + coords.
 8. Write **manual test playbook** Markdown snippet at bottom (`## QA script`).
@@ -196,31 +212,34 @@ Expose config: `ambientModeForeignColonyChunks=true` reduces Populi bookkeeping 
 
 ### Algorithms
 
-- [ ] Implement clustering v0 union-find constrained by configurable radius.
-- [ ] Implement stabilization: deterministic primary key selection (lowest UUID lexicographical etc.) — **avoid random per tick**.
+- [x] Implement clustering **v0** union-find constrained by **`settlementClusterHorizontalRadiusBlocks`** (overworld-loaded villagers).
+- [x] Implement stabilization: deterministic primary key (**lexicographically smallest villager UUID** in cluster).
 
 ### Scheduling
 
-- [ ] Configurable intervals + scanning budgets; adaptive slowdown if avg tick slice > threshold (optional enhancement).
+- [x] Configurable **`settlementDiscoveryIntervalTicks`** (**0** = off) **+ overload cap** (**`settlementClusteringMaxVillagers`**).
+- [ ] Adaptive slowdown if avg tick slice > threshold (optional enhancement).
 
 ### Growth envelope & districts _(design: [`settlement-footprint-and-roles.md`](../settlement-footprint-and-roles.md))_
 
-- [ ] **`settlementEnvelope`** recompute (bounds around beds/job sites + config padding); optional linkage to **`populationEstimate`** tiers.
-- [ ] Stub **`districtPartitions`** (or equivalents) when profiling shows single-blob aggregator too hot — feeds planner (**E**) + build sites (**G**).
+- [x] **`settlementEnvelope`** axis-aligned recomputation — **v1:** padded **villager feet** ∪ (when POI survey runs) **bounding box** of POI-record positions counted as beds/workstations inside survey radius (**optional NBT `Envelope{Min,Max}`** — legacy rows tolerant); datapack-era weighting ↔ **`populationEstimate`** still optional.
+- [x] Stub **`districtPartitions`** — persisted UUID list **`districtPartitionIds`** (**`DistN`**) carried across discovery; planners populate later (**E/G**).
 
 ### Events
 
-- [ ] Define + document at least **one** event modpacks may listen to safely.
-- [ ] Provide example listener in `/docs/datapacks.md` later or sample `testdata` noop mod.
+- [x] Define + document **`SettlementSnapshotsRefreshedEvent`** (**GAME** bus — current snapshot map is **immutable copy** passed to subscribers).
+- [x] Define **`SettlementPopulationChangedEvent`** (**GAME** bus — immutable shift list before **`SettlementSnapshotsRefreshedEvent`** when non-empty).
+- [x] Example listener sketch: **`docs/settlement-events.md`**.
 
 ### Coexistence
 
-- [ ] Config keys for suppressed chunk boxes (rectangular prism list?) placeholder OR integration stub referencing MineColonies when present.
-- [ ] Unit-style deterministic tests for clustering (pure Java harness with fake positions — optional but pays off).
+- [x] **`settlementDiscoverySkipWhenMinecoloniesPresent`** — while MineColonies reads **present** on the masked line ( **`compatOverrides.assumeMinecoloniesAbsent`**), villagers **inside** MineColonies colony borders are excluded from Populi clustering (reflective **`isCoordInColony`** probe); outsiders still discover normally.
+- [x] Configurable **overworld exclusion rectangles** (**`settlementDiscoveryExclusionZones`**) — villagers inside never join clusters; pointers cleared on sync pass.
+- [x] Pure-Java **JUnit** coverage for horizontal clustering (**`SettlementHorizontalClusterPlanner`**, `1.20.1` test source set).
 
 ### QA
 
-- [ ] Reload persistence: `/reload` interplay documented (might require full restart disclaimer until stable).
+- [x] **SavedData / configs vs `/reload`:** see **`testing-coexistence.md`** (**`reload` datapacks rarely re-read `populi-server.toml`** — restart integrated server world or reconnect after serverconfig edits unless your Forge distro hot-reloads that file).
 
 ---
 
@@ -238,7 +257,7 @@ Expose config: `ambientModeForeignColonyChunks=true` reduces Populi bookkeeping 
 1. Flat world creative: place 6 beds clustered; summon 6 villagers → expect **one** settlement id logged.
 2. Break half beds drag villagers >32 blocks apart → verify split into two ids.
 3. Restart server binary → IDs stable (sticky merge rules validate).
-4. Install MineColonies test pack optional branch: colony chunk flagged → Populi bookkeeping suppressed logged.
+4. Install MineColonies: **`settlementDiscoverySkipWhenMinecoloniesPresent`** (default **true**) keeps Populi settlement rows off **colonists standing inside colony claims**; villagers **outside** those borders still merge into Populi **`SettlementRecord`** rows. **`verboseLogging`** adds periodic discovery INFO including **`mineColoniesClaimDeferrals`** counts.
 
 ---
 

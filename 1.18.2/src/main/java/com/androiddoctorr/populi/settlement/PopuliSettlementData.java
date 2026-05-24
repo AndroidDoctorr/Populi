@@ -73,4 +73,11 @@ public class PopuliSettlementData extends SavedData {
     public int settlementCount() {
         return settlementsById.size();
     }
+
+    /** Replaces the entire in-memory settlement table (Phase B clustering). */
+    public void replaceAll(Map<UUID, SettlementRecord> next) {
+        settlementsById.clear();
+        settlementsById.putAll(next);
+        setDirty();
+    }
 }
